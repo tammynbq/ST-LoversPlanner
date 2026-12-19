@@ -9,6 +9,14 @@ import { VERSION } from './version.js';
 
 export const CHANGES = [
     {
+        v: '0.13.36',
+        new: {
+            'zh-TW': ['展開約定或待辦卡片就能選「永久刪除」，已打破的約定和已完成的項目也適用。看清標題後再確認，或按「取消」保留記事。'],
+            'zh-CN': ['展开约定或待办卡片就能选「永久删除」，已打破的约定和已完成的项目也适用。看清标题后再确认，或按「取消」保留记事。'],
+            en: ['Expand a promise or to-do and choose “Delete for good”, including for broken promises and completed entries. Check the title, then confirm or cancel to keep the entry.'],
+        },
+    },
+    {
         v: '0.13.35',
         new: {
             'zh-TW': ['🔀 可以多存幾組 API，再選每種工作用哪一組（例如單層摘要用便宜的、壓縮和日記再壓一次用細膩的），還能設定「失敗時改用」另一組自動再試一次。在設定 › 模型來源。'],
