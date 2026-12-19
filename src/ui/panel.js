@@ -129,6 +129,7 @@ const view = {
         editing: null, // 正在編輯的記事 id
         adding: null, // 正在新增的類型
         confirmClear: false,
+        confirmDelete: null, // 等待確認的約定／待辦（限定目前的聊天）
         sort: 'due', // 約定／待辦的排序：due 預定日期、newest／oldest 約定日期
         filter: 'all', // 約定／待辦只看：all 全部、soon 快到期、late 過期、nodate 沒有日期
     },
@@ -265,6 +266,7 @@ export function closePanel() {
     view.notes.editing = null;
     view.notes.adding = null;
     view.notes.confirmClear = false;
+    view.notes.confirmDelete = null;
     try { lastFocus?.focus?.(); } catch (e) { /* 元素可能已經不在 */ }
 }
 
@@ -337,6 +339,7 @@ async function applyTauriSurface() {
 // ===== 畫面 =====
 
 function render() {
+    if (view.notes.confirmDelete && !confirmingPlanDelete(view.notes.confirmDelete.id)) view.notes.confirmDelete = null;
     applyTheme();
     const body = panel.querySelector('.lp-body');
     const scrollTop = body ? body.scrollTop : 0;
@@ -1824,6 +1827,28 @@ function roleLabel(role) {
     return t(`notes.role.${role}`, { name: (role === 'user' ? c?.name1 : c?.name2) || '' });
 }
 
+function isPlanNote(note) {
+    return note?.type === 'promise' || note?.type === 'todo';
+}
+
+function confirmingPlanDelete(id) {
+    const pending = view.notes.confirmDelete;
+    return pending?.id === id && pending.chat === chatKey() && pending.metadata === ctx()?.chatMetadata;
+}
+
+function planDeleteButton(note) {
+    return confirmingPlanDelete(note.id) ? '' : `<button type="button" class="menu_button lp-btn lp-mini lp-danger" data-action="note-delete-ask" data-id="${esc(note.id)}">${esc(t('done.delete'))}</button>`;
+}
+
+function planDeleteConfirmation(note) {
+    if (!confirmingPlanDelete(note.id)) return '';
+    return `<div class="lp-callout lp-warn lp-row" data-role="note-delete-confirm">
+        <span>${esc(t('notes.deleteConfirm', { title: displayTitle(note) }))}</span><span class="lp-spacer"></span>
+        <button type="button" class="menu_button lp-btn lp-mini lp-danger" data-action="note-delete-yes" data-id="${esc(note.id)}">${esc(t('done.delete'))}</button>
+        <button type="button" class="menu_button lp-btn lp-mini" data-action="note-delete-no">${esc(t('notes.act.cancel'))}</button>
+      </div>`;
+}
+
 function noteActions(note, roles = null) {
     const btn = (act, key, extra = '', vars = {}) =>
         `<button type="button" class="menu_button lp-btn lp-mini" data-action="${act}" data-id="${note.id}"${extra}>${esc(t(key, vars))}</button>`;
@@ -1847,7 +1872,8 @@ function noteActions(note, roles = null) {
         out.push(btn('note-complete', 'notes.act.broken', ' data-result="broken"'));
     }
     if (note.type === 'promise' && note.state === 'broken') out.push(btn('note-reopen', 'notes.act.reopen'));
-    return `<div class="lp-sum-actions">${out.join('')}</div>`;
+    if (isPlanNote(note)) out.push(planDeleteButton(note));
+    return `<div class="lp-sum-actions">${out.join('')}</div>${isPlanNote(note) ? planDeleteConfirmation(note) : ''}`;
 }
 
 /** 搜尋用：一條記事的所有文字。 */
@@ -2214,8 +2240,9 @@ function renderDoneTab() {
               ${noteTrace(note)}
               <div class="lp-sum-actions">
                 <button type="button" class="menu_button lp-btn lp-mini" data-action="note-reopen" data-id="${note.id}">${esc(t('done.restore'))}</button>
-                <button type="button" class="menu_button lp-btn lp-mini lp-danger" data-action="note-delete" data-id="${note.id}">${esc(t('done.delete'))}</button>
+                ${isPlanNote(note) ? planDeleteButton(note) : `<button type="button" class="menu_button lp-btn lp-mini lp-danger" data-action="note-delete" data-id="${note.id}">${esc(t('done.delete'))}</button>`}
               </div>
+              ${isPlanNote(note) ? planDeleteConfirmation(note) : ''}
             </div>
           </div>`;
     }).join('');
@@ -2955,6 +2982,7 @@ function renderTemplates() {
 function onClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
+    if (btn.dataset.action !== 'note-delete-yes') view.notes.confirmDelete = null;
     switch (btn.dataset.action) {
         case 'close':
             closePanel();
@@ -3737,8 +3765,26 @@ function onClick(e) {
             reopenNoteManual(btn.dataset.id);
             render();
             return;
+        case 'note-delete-ask': {
+            const note = getNotes().notes.get(btn.dataset.id);
+            if (!isPlanNote(note)) return;
+            view.notes.confirmDelete = { id: note.id, chat: chatKey(), metadata: ctx()?.chatMetadata };
+            render();
+            return;
+        }
+        case 'note-delete-no':
+            render();
+            return;
+        case 'note-delete-yes': {
+            const id = btn.dataset.id;
+            const confirmed = confirmingPlanDelete(id);
+            view.notes.confirmDelete = null;
+            if (confirmed && isPlanNote(getNotes().notes.get(id))) deleteNoteManual(id);
+            render();
+            return;
+        }
         case 'note-delete':
-            deleteNoteManual(btn.dataset.id);
+            if (!isPlanNote(getNotes().notes.get(btn.dataset.id))) deleteNoteManual(btn.dataset.id);
             render();
             return;
         case 'note-qty':
